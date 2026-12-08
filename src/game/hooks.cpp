@@ -139,6 +139,33 @@ void EnemyAlertGain(X86Context& ctx, uint8_t*) {
 // before subss xmm0, [m_AreaFearDecay] in XFearFactor::UpdateAreaFear
 void AreaFearDrain(X86Context& ctx, uint8_t*) { AddBefore(ctx, 0, -std::bit_cast<float>(kernel::R32(kAreaFearDecay))); }
 
+// The helicopter's two updates (0x1718C0, 0x171D70) take one step of everything per frame: the distance along its path,
+// its speed, the yaw offset it eases out, its pitch and its roll. docs/TECHNICAL.md, "Helicopter".
+// before push eax at 0x1718DE and 0x171D96: eax is the speed handed to the path advance (0x172DD0), a distance per frame
+void HelicopterAdvance(X86Context& ctx, uint8_t*) {
+    if (ShortFrame()) ctx.eax = std::bit_cast<uint32_t>(std::bit_cast<float>(ctx.eax) * Scale());
+}
+namespace {
+constexpr uint32_t kHeliSpeedUp = 0x2FF4CC, kHeliSlowDown = 0x2E5110;  // 0.035 and 0.045 of speed per frame
+constexpr uint32_t kHeliYawEase = 0x2E46F8;                             // 0.05 rad of yaw offset per frame
+constexpr uint32_t kHeliTilt = 0x2E5104, kHeliBank = 0x2E44EC;          // 0.01 and 0.02 rad per frame
+// before addss xmm<reg>, [step] and subss xmm<reg>, [step]
+void HeliAdd(X86Context& ctx, int reg, uint32_t step) { AddBefore(ctx, reg, GuestFloat(step)); }
+void HeliSub(X86Context& ctx, int reg, uint32_t step) { AddBefore(ctx, reg, -GuestFloat(step)); }
+}  // namespace
+void HelicopterSpeedUpXmm0(X86Context& ctx, uint8_t*) { HeliAdd(ctx, 0, kHeliSpeedUp); }
+void HelicopterSpeedUpXmm1(X86Context& ctx, uint8_t*) { HeliAdd(ctx, 1, kHeliSpeedUp); }
+void HelicopterSlowDownXmm0(X86Context& ctx, uint8_t*) { HeliSub(ctx, 0, kHeliSlowDown); }
+void HelicopterSlowDownXmm1(X86Context& ctx, uint8_t*) { HeliSub(ctx, 1, kHeliSlowDown); }
+void HelicopterYawEaseSubXmm0(X86Context& ctx, uint8_t*) { HeliSub(ctx, 0, kHeliYawEase); }
+void HelicopterYawEaseAddXmm1(X86Context& ctx, uint8_t*) { HeliAdd(ctx, 1, kHeliYawEase); }
+void HelicopterTiltAddXmm0(X86Context& ctx, uint8_t*) { HeliAdd(ctx, 0, kHeliTilt); }
+void HelicopterTiltSubXmm0(X86Context& ctx, uint8_t*) { HeliSub(ctx, 0, kHeliTilt); }
+void HelicopterTiltAddXmm1(X86Context& ctx, uint8_t*) { HeliAdd(ctx, 1, kHeliTilt); }
+void HelicopterTiltSubXmm1(X86Context& ctx, uint8_t*) { HeliSub(ctx, 1, kHeliTilt); }
+void HelicopterBankAddXmm0(X86Context& ctx, uint8_t*) { HeliAdd(ctx, 0, kHeliBank); }
+void HelicopterBankSubXmm0(X86Context& ctx, uint8_t*) { HeliSub(ctx, 0, kHeliBank); }
+
 // after 0x7832C in MoveNormal: xmm0 is the turn this frame, xmm3 the angle still to turn, so their ratio is a share of
 // the gap per frame, like the speed factor's.
 void HeroTurnLerp(X86Context& ctx, uint8_t*) {

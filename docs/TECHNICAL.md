@@ -158,6 +158,7 @@ The corrections are in `src/game/hooks.cpp` and `src/common/frame_step.h`, with 
 | 8 | Hero counters: combat button buffer (12 frames), regrab lockout (20 and 16), remembered object (60), fight mode (300), gas pipe turn (50), platform (10) | `Hero::DoCounters`, `UpdateBtnBuffer`, `ProcessFightMode`, `MoveGasPipe`, `UpdateTempPlatform` | `0x74560`, `0x744B5`, `0x744C6`, `0x7DA66`, `0x6E945`, `0x84575` | Counter | No |
 | 9 | Enemy alert meter | `XEnemyAI::DetermineStatus` | `0x668B0`, `0x668C3` | `x 0.99 + 0.05` per frame | No |
 | 10 | Area fear drop | `XFearFactor::UpdateAreaFear` | `0x66D5B` | Fixed step | No |
+| 11 | Helicopter: distance along its path, speed up and slow down, yaw offset, pitch and roll | Updates at `0x1718C0` and `0x171D70` | `0x1718DE`, `0x171D96` (path advance); `0x171BED`, `0x1720AE`, `0x171C54`, `0x172115` (speed); `0x171B39`, `0x171FEF` (yaw offset); `0x171C1D`, `0x171C8F`, `0x171CC1`, `0x171CD8`, `0x1720DE`, `0x172150`, `0x172182`, `0x172199` (pitch); `0x171965`, `0x17197A`, `0x17207A`, `0x17208F` (roll) | Fixed step | Yes, see "Helicopter" |
 
 ### Per-frame steps not corrected
 
@@ -180,7 +181,6 @@ At 60 each runs twice as fast unless noted. The addresses come only from reading
 | Camera | FOV, return to rest, distance, floor and ceiling, edge, climbing, stick: 13 sites | `0x25EC2`, `0xADCE7`, `0x2BEE0`, `0x2C36B`, `0x2C38E`, `0x369C0`, `0x370D9`, `0x370E3`, `0x33E93`, `0x34BF6`, `0x34C2D`, `0x28C4D`, `0x271F8` | Camera feel |
 | HUD and menus | Fade, flash, banner, wave, script button, menu | `0xC0F4B`, `0xCDB20`, `0xDD194`, `0xDD18F`, `0xDDC2D`, `0xDD3FA`, `0xED23A`, `0xED275`, `0xED327` | Visual |
 | Menus | "Saving BATMAN A" stays about half as long (measured) | Not located | A new game reaches the opening video 6.6 s sooner |
-| Helicopter | Flight along the path and acceleration | `0x1718D2`, `0x171D8A`, `0x171BED`, `0x171C54`, `0x1720AE`, `0x172115`, `0x171B39`, `0x171FEF` | Flies twice as fast |
 | Cars | Slope pull, with no time factor | `0x157B55` | Physics: the slope pulls twice as hard per second |
 | Cars | Wheel spin, engine revs, race manager's smoothed values, chasing car's offset | `0x15F0A2`, `0x15FCE6`, `0x15C15A`, `0x15C17D`, `0x16D07A`, `0x16D0D4`, `0x16D225`, `0x14DF82` | Small to medium |
 | Cars | Counters: object removal, robot car state, car height, rumble | `0x17020A`, `0x150E29`, `0x1662CC`, `0x16BCD5` | Half the time |
@@ -208,6 +208,23 @@ Not reviewed: the engine range `0x1B0000` to `0x25FFFF`, the `EXBaseParticleSys`
 - **Jump:** within 3% (-2.0%), but a new problem the static list did not have: each jump takes about 0.1 s less at 60, so the hero reaches `z = -17` after two jumps 0.2 s early. More jumps in a row would pass 3%. The cause was not looked for.
 - **Tutorial thug:** with fear and the capsule corrected, the frame at the "To punch press X" stop is the same at 60 and 30, with the same EKG and camera, except the thug: at 30 and in xemu he is still walking, at 60 already on guard. Cause not found.
 - **Fight:** with the same button pattern, the same prompts appear and the hit and the second thug come at the same time at 30 and 60. Not a speed measurement.
+
+### Helicopter
+
+The SWAT helicopters with searchlights in the Tumbler chase ("Saving Rachel", sections `mr_05b_*`) run two updates, `0x1718C0` and `0x171D70`. Each frame they hand a speed to the path advance (`0x172DD0`), which adds it to the position along the path with no time factor. They pick the speed from their distance to the player: below a near limit they speed up by `0.035` a frame, beyond a far limit they slow down by `0.045`, in between they hold (state at `[obj+0x3C8]`; limits 15 and 30, or 45 and 60). They also ease a yaw offset by `0.05` rad a frame (`[obj+0x3D8]`, added to the path's heading, not accumulated), and step pitch by `0.01` and roll by `0.02` rad a frame. All of these are scaled by the frame's length now (row 11 above). The helicopter parked on the roof in level 4-2 never runs this code.
+
+Measured with `BB_DEV_HELI=1`, which logs one line per update (`src/game/heli_probe.cpp`), from a save edited to start at "Saving Rachel (1)", the Tumbler driven straight for 50 s:
+
+| | 30, before | 60, before | 60, after | 30, after |
+|---|---|---|---|---|
+| Scripted pass of 91.8 units | 87 frames, 2.9 s, 32.0 units/s | 87 frames, 1.4 s, 64.0 units/s | 171 frames, 2.8 s, 32.1 units/s | identical to 30 before |
+| Speeding up and slowing down, frames | 51 and 27 | 51 and 27 | 101 and 51 | identical to 30 before |
+| Helicopter following the player, top speed field | 2.00 | 1.34 | 1.66 | 2.00 |
+| Same, distance along the path per second | 6.1 | 5.3 | 6.1 | 6.2 |
+
+Before the correction, at 60, every step took half the time. The helicopters that follow the player kept roughly the same distance per second, because their speed only drops until the distance is back in range, which is why the campaign at 60 felt right. The scripted passes did not: they flew at twice the speed. At 30 the scripted helicopters give the same frames, distances and states with or without the hooks; the ones that follow the player vary from run to run with the driving.
+
+The save fields this needed, measured by loading edited saves: `0x24` is the level's master file, as the hash in `Filelist.txt` (`m_042` is `0x0101001B`, `m_05b_dr` is `0x01010012`); `0x2C` and `0x30` are the section the checkpoint is in (`ms_` or `mr_`); `0x40` is the text id of the checkpoint's name, in `o_text.edb`; `0x44` is the checkpoint's number, which decides where the player starts. `0x28` is probably the chapter; changing it moved nothing.
 
 ### Averaging, slow frames and monitors
 
@@ -239,17 +256,17 @@ A real 50 Hz monitor at a target of 30 should behave like the `fps_cap = 50` row
 
 The engine accepts 60, and everything measurable in chapters 1 and 2 is within 3% after the corrections. Still:
 
-- Ten behaviours were corrected, and the code reading lists more than 30 others. Measurements after the corrections turned up two new ones, the jump and the thug's guard, so the list is not complete.
-- Most of the rest cannot be measured with the available saves and test scripts: helicopter, cars, ropes, pipes and ladders.
-- Car physics follows the frame time, but the slope and the helicopter do not. Fixing them takes more hooks of the same kind, none of them written or tested.
+- Eleven behaviours were corrected, and the code reading lists more than 30 others. Measurements after the corrections turned up two new ones, the jump and the thug's guard, so the list is not complete.
+- Most of the rest cannot be measured with the available saves and test scripts: cars, ropes, pipes and ladders.
+- Car physics follows the frame time, but the slope does not. Fixing it takes more hooks of the same kind, none of them written or tested.
 
 So `kMaxValidatedPlayFps` stays 30, and at 30 none of the frame rate hooks changes any value. `BB_DEV_PLAY_FPS=<n>` forces any rate in play, for measuring; it is off by default.
 
 ## 60 FPS option
 
-The campaign was played to the end at 60. Every session with a log kept after the mip bias fix (see "Graphics device lost") says `play frame rate 60` and ends in `Exit (0)`, with no crash. In that playthrough the helicopter seemed to fly fast without affecting play. That matches the code reading (`0x1718D2` and the others in the table above) but was not measured.
+The campaign was played to the end at 60. Every session with a log kept after the mip bias fix (see "Graphics device lost") says `play frame rate 60` and ends in `Exit (0)`, with no crash. In that playthrough the helicopter seemed to fly fast without affecting play; it was later measured and corrected (see "Helicopter").
 
-The options screen offers FRAME RATE: 30, the default, or `60 · EXPERIMENTAL`, with the line "Experimental and may be unstable: some scenes, like the helicopter, run too fast." 60 is offered on the strength of that playthrough, not of new measurements; the speed measurements did not change, so `kMaxValidatedPlayFps` is still 30. The choice is stored as `experimental_play_fps` in `settings.toml`, written only when it is 60.
+The options screen offers FRAME RATE: 30, the default, or `60 · EXPERIMENTAL`, with the line "Experimental and may be unstable: some scenes may run too fast." 60 is offered on the strength of that playthrough, not of new measurements; the speed measurements did not change, so `kMaxValidatedPlayFps` is still 30. The choice is stored as `experimental_play_fps` in `settings.toml`, written only when it is 60.
 
 **The choice applies at the next start, not live.** The game itself changes rate around every video: the video player's constructor (`0xE09D0`) saves `m_MaxFrameRate` at `[player+0x2F0]` and writes 60 (`0xE0A4C`), and its destructor (`0xE16A0`) restores the saved value (`0xE1722`). A first version used this as a precedent and switched live, with three hooks: one per frame at `0x1A8410` and two in the video player, so that videos stayed at 60 and their end restored the current choice. It worked as far as the logs show: the title switched between 30 and 60 on closing the screen, and a change during a video took effect when the video closed.
 
