@@ -97,6 +97,7 @@ void Pad(int port, input::Pad& pad) {
     options::SeeController(port, pad);
     ApplyWindowKeyboard(port, pad);
     options::GateReport(port, pad);
+    NoteWindowPedals(port, pad);
 }
 
 bool Message(void* hwnd, uint32_t message, uintptr_t wp, intptr_t lp, intptr_t*) {

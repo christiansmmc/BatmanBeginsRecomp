@@ -311,6 +311,23 @@ call = "HeliProbeB"
 at = 0xE1972  # XMoviePlayer::Update is about to read whether the video has finished
 call = "MovieSkipCheck"
 
+# the keyboard's forward and back keys work the Tumbler's pedals: src/game/drive_keys.cpp
+[[hook]]
+at = 0x1682D3  # the driving code keeps whether the accelerate button is down, from al
+call = "TumblerAccelerateButton"
+
+[[hook]]
+at = 0x1682FD  # the same for the brake button
+call = "TumblerBrakeButton"
+
+[[hook]]
+at = 0x168500  # xmm0 holds how far the accelerator is pressed
+call = "TumblerAccelerateAmount"
+
+[[hook]]
+at = 0x168591  # xmm0 holds how far the brake is pressed
+call = "TumblerBrakeAmount"
+
 # the game's widescreen option follows the picture's shape: see KeepWidescreenOption in src/game/hooks.cpp
 [[hook]]
 at = 0x1A8410  # the engine's frame function, on the title's thread

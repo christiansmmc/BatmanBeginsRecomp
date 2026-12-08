@@ -60,9 +60,21 @@ void ApplyKeyboard(const KeyState& keys, input::Pad& pad);
 // follows a window message: key down, key up, or focus lost, which lets go of everything
 void UpdateKeyState(KeyState& keys, uint32_t message, uintptr_t wp, intptr_t lp, const KeyMap& map = kDefaultKeyMap);
 
+// The Tumbler's pedals on the keyboard: the forward key also accelerates and the back key also brakes, as the triggers do.
+// Each counts only while the game gets the left stick that way (ly, after the options screen's gate), so a key held over
+// the options screen waits for its release like the stick, and forward and back together press neither.
+// docs/TECHNICAL.md, "Keyboard driving".
+struct Pedals {
+    bool accelerate = false, brake = false;
+};
+Pedals KeyboardPedals(const KeyState& keys, int16_t game_ly);
+
 // the game window's keyboard: the first from GameInfo::message, the second from GameInfo::pad on port 0
 void KeyboardWindowMessage(uint32_t message, uintptr_t wp, intptr_t lp);
 void ApplyWindowKeyboard(int port, input::Pad& pad);
+// after the gate, on port 0: keeps the pedals of the report the game gets, which WindowPedals returns
+void NoteWindowPedals(int port, const input::Pad& pad);
+Pedals WindowPedals();
 // the keys the game window uses; changing them lets go of whatever was held, whose key up would not find its action
 KeyMap WindowKeyMap();
 void SetWindowKeyMap(const KeyMap& map);

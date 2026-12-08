@@ -191,6 +191,61 @@ void TestLosingFocusReleasesEveryKey() {
     CHECK(keys.held == 0);
 }
 
+Pedals PedalsOf(std::initializer_list<Action> keys) {
+    const KeyState state = Held(keys);
+    input::Pad pad;
+    ApplyKeyboard(state, pad);
+    return KeyboardPedals(state, pad.ly);
+}
+
+void TestPedals() {
+    CHECK(PedalsOf({Action::MoveForward}).accelerate);
+    CHECK(!PedalsOf({Action::MoveForward}).brake);
+    CHECK(PedalsOf({Action::MoveBack}).brake);
+    CHECK(!PedalsOf({Action::MoveBack}).accelerate);
+    // the hero's other keys, and the triggers' own keys, which reach the game through the pad, press no pedal
+    for (Action action : {Action::MoveLeft, Action::MoveRight, Action::LookUp, Action::RightTrigger, Action::LeftTrigger}) {
+        CHECK(!PedalsOf({action}).accelerate);
+        CHECK(!PedalsOf({action}).brake);
+    }
+    // forward and back together centre the stick, and press neither
+    CHECK(!PedalsOf({Action::MoveForward, Action::MoveBack}).accelerate);
+    CHECK(!PedalsOf({Action::MoveForward, Action::MoveBack}).brake);
+}
+
+void TestPedalsFollowWhatTheGameGets() {
+    // the options screen's gate holds the stick at the centre after it closes: the pedal waits too
+    CHECK(!KeyboardPedals(Held({Action::MoveForward}), 0).accelerate);
+    CHECK(!KeyboardPedals(Held({Action::MoveBack}), 0).brake);
+    // a controller's stick alone is not a pedal
+    CHECK(!KeyboardPedals(KeyState{}, 32767).accelerate);
+    CHECK(!KeyboardPedals(KeyState{}, -32767).brake);
+}
+
+void TestWindowPedals() {
+    constexpr uintptr_t kW = 'W';
+    const intptr_t w_scan = Scan(0x11);
+    KeyboardWindowMessage(kKeyDownMessage, kW, w_scan);
+    input::Pad pad;
+    ApplyWindowKeyboard(0, pad);
+    NoteWindowPedals(0, pad);
+    CHECK(WindowPedals().accelerate);
+    // another port's report does not touch the keyboard's pedals
+    NoteWindowPedals(1, input::Pad{});
+    CHECK(WindowPedals().accelerate);
+    // a gated report, the stick held at the centre
+    input::Pad gated = pad;
+    gated.ly = 0;
+    NoteWindowPedals(0, gated);
+    CHECK(!WindowPedals().accelerate);
+    KeyboardWindowMessage(kKeyUpMessage, kW, w_scan);
+    input::Pad released;
+    ApplyWindowKeyboard(0, released);
+    NoteWindowPedals(0, released);
+    CHECK(!WindowPedals().accelerate);
+    CHECK(!WindowPedals().brake);
+}
+
 }  // namespace
 
 int main() {
@@ -204,5 +259,8 @@ int main() {
     TestOnlyTheLeftModifiersCount();
     TestLosingFocusReleasesEveryKey();
     TestMouseButtons();
+    TestPedals();
+    TestPedalsFollowWhatTheGameGets();
+    TestWindowPedals();
     return g_failures;
 }
