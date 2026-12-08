@@ -22,7 +22,7 @@ inline constexpr uint32_t kShippedPlayFps = 30;
 inline constexpr uint32_t kMaxValidatedPlayFps = kShippedPlayFps;
 
 // The whole campaign has been played at 60, so the options screen offers it, marked as experimental, since the steps
-// above still run fast in places, the helicopter among them. See docs/TECHNICAL.md, "60 FPS option".
+// above still run fast in places, such as the cars. See docs/TECHNICAL.md, "60 FPS option".
 inline constexpr uint32_t kExperimentalPlayFps = 60;
 
 // The rate the game asks for in play, m_MaxFrameRate in the engine: experimental_play_fps in the settings file, which the

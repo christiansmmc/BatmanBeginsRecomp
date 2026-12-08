@@ -297,6 +297,15 @@ call = "MovieProbeOpen"
 at = 0x23E1E5  # the player's whole state was just cleared
 call = "MovieProbeClose"
 
+# BB_DEV_HELI=1 logs the helicopter's flight each frame: src/game/heli_probe.cpp
+[[hook]]
+at = 0x1718E6  # after the path advance in the first update
+call = "HeliProbeA"
+
+[[hook]]
+at = 0x171D9E  # after the path advance in the second update
+call = "HeliProbeB"
+
 # hold a button to skip a video: src/game/movie_probe.cpp
 [[hook]]
 at = 0xE1972  # XMoviePlayer::Update is about to read whether the video has finished
@@ -398,6 +407,87 @@ call = "HeroLerpXmm0K005"
 [[hook]]
 at = 0x82809
 call = "HeroLerpXmm1K005"
+
+# the helicopter's per frame steps: src/game/hooks.cpp, HelicopterAdvance and the ones after it
+[[hook]]
+at = 0x1718DE  # first update: the path advance's distance
+call = "HelicopterAdvance"
+
+[[hook]]
+at = 0x171D96  # second update: the path advance's distance
+call = "HelicopterAdvance"
+
+[[hook]]
+at = 0x171BED
+call = "HelicopterSpeedUpXmm0"
+
+[[hook]]
+at = 0x1720AE
+call = "HelicopterSpeedUpXmm1"
+
+[[hook]]
+at = 0x171C54
+call = "HelicopterSlowDownXmm0"
+
+[[hook]]
+at = 0x172115
+call = "HelicopterSlowDownXmm1"
+
+[[hook]]
+at = 0x171B39
+call = "HelicopterYawEaseSubXmm0"
+
+[[hook]]
+at = 0x171FEF
+call = "HelicopterYawEaseAddXmm1"
+
+[[hook]]
+at = 0x171C1D
+call = "HelicopterTiltSubXmm0"
+
+[[hook]]
+at = 0x171C8F
+call = "HelicopterTiltAddXmm0"
+
+[[hook]]
+at = 0x171CC1
+call = "HelicopterTiltSubXmm0"
+
+[[hook]]
+at = 0x171CD8
+call = "HelicopterTiltAddXmm0"
+
+[[hook]]
+at = 0x1720DE
+call = "HelicopterTiltAddXmm1"
+
+[[hook]]
+at = 0x172150
+call = "HelicopterTiltSubXmm1"
+
+[[hook]]
+at = 0x172182
+call = "HelicopterTiltSubXmm1"
+
+[[hook]]
+at = 0x172199
+call = "HelicopterTiltAddXmm1"
+
+[[hook]]
+at = 0x171965
+call = "HelicopterBankSubXmm0"
+
+[[hook]]
+at = 0x17197A
+call = "HelicopterBankAddXmm0"
+
+[[hook]]
+at = 0x17207A
+call = "HelicopterBankSubXmm0"
+
+[[hook]]
+at = 0x17208F
+call = "HelicopterBankAddXmm0"
 
 [[hook]]
 at = 0x728C7

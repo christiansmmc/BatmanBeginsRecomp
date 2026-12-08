@@ -802,7 +802,7 @@ const char* DescriptionOf(int row) {
         case kRowFrameRate:
             if (g_play_rate.Chosen() == kExperimentalPlayFps)
                 return g_play_rate.WaitsForRestart() ? "Experimental and may be unstable. Takes effect the next time the game starts."
-                                                     : "Experimental and may be unstable: some scenes, like the helicopter, run too fast.";
+                                                     : "Experimental and may be unstable: some scenes may run too fast.";
             return g_play_rate.WaitsForRestart() ? "The game's own rate. Takes effect the next time the game starts."
                                                  : "The game's own rate. 60 is smoother, but experimental.";
         default: return "";
