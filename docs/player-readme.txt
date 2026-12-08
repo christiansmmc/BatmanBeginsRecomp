@@ -38,7 +38,8 @@ while the keyboard or mouse was used last, and the console's buttons after the c
 pc_prompts = false in settings.toml keeps the console's.
 
 The mouse looks around during play while the game window is in front and the options
-screen is closed; in menus and cutscenes the cursor is free. Its buttons can be chosen for
+screen is closed; in menus and cutscenes the cursor is free (hidden until the mouse moves,
+in cutscenes and finishers). Its buttons can be chosen for
 any action on the KEYBOARD tab: click the row, then the button. Speed is mouse_sensitivity
 in settings.toml; invert X/Y on the MOUSE tab (or via mouse_invert_x and mouse_invert_y,
 both false by default). mouse_look = false leaves the cursor alone; bound buttons still work.
