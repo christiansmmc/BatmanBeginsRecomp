@@ -79,7 +79,7 @@ All of these are on the in-game options screen, which opens with <kbd>Esc</kbd>,
 ### Input
 
 - **Controller**: any controller SDL3 supports, with the Xbox layout and no setup. Controllers can be connected and disconnected while playing.
-- **Keyboard**: always works as player 1, with or without a controller. All 24 actions can be rebound from the KEYBOARD tab, to mouse buttons too.
+- **Keyboard**: always works as player 1, with or without a controller. All 24 actions can be rebound from the KEYBOARD tab, to mouse buttons too. In the Tumbler, the move forward and back keys also accelerate and brake, so <kbd>W</kbd> alone drives.
 - **Key prompts**: the game's button pictures (A, B, X, Y, the triggers, black and white, BACK, START) show the key bound to the action while the keyboard or mouse was the last thing used, and the console's again after the controller (and at start when a controller is connected); they follow what is rebound. `pc_prompts = false` in `settings.toml` keeps the console's. The directional pad and stick pictures are not replaced yet.
 - **Mouse**: looks around during play while the window is in front and the options screen is closed; in menus and cutscenes the cursor is free (in cutscenes and finishers it stays hidden until the mouse moves). Sensitivity is `mouse_sensitivity` in `settings.toml`; invert X/Y on the MOUSE tab (or with `mouse_invert_x` and `mouse_invert_y`, both false by default); `mouse_look = false` turns it off, and mouse buttons bound to actions still work.
 
@@ -97,6 +97,7 @@ All of these are on the in-game options screen, which opens with <kbd>Esc</kbd>,
 | Action | Keyboard | Controller |
 |---|---|---|
 | Move | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> | Left stick |
+| Tumbler: accelerate, brake | <kbd>W</kbd> or <kbd>Left Ctrl</kbd>, <kbd>S</kbd> or <kbd>Left Shift</kbd> | RT, LT |
 | Camera | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> | Right stick |
 | Jump | <kbd>Space</kbd> | A |
 | Action (doors and objects) | <kbd>C</kbd> | B |

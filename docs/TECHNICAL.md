@@ -17,6 +17,7 @@ The game's x86 code is statically recompiled to C++ by the XboxXBERecomp SDK in 
 | `config/game.toml` | XDK functions and data the runtime replaces, functions identified by hand, and `[[hook]]` entries: instructions in the game's code where the port's code is called |
 | `src/game/hooks.cpp` | The widescreen option, the frame rate in play and the per-frame step corrections |
 | `src/game/movie_probe.cpp` | Logging of each video, hold to skip, and `BB_DEV_MOVIE` for testing videos |
+| `src/game/drive_keys.cpp` | The keyboard's move keys as the Tumbler's pedals |
 | `src/common/` | The options screen, keyboard input, the frame rate policy (`fps_policy.h`, `frame_step.h`) and the settings |
 
 Recompilation of `default.xbe`, built against XDK 5849:
@@ -564,6 +565,45 @@ Which device was used last decides what is shown: a key or mouse button press ma
 - The overlay builds, its bookkeeping has a native test (`overlay_cache_test`), and the drawing (`prompt_art.h`) and the BC decoding have native tests; the pictures were drawn over the dumped PNGs and looked at. Switching devices with a texture pack loaded, and the cost of a switch in the game, were not run.
 - Which glyph of the font is which cell of the atlas is read off the picture, not off the font's data. The directional pad's pictures (the grey one and two with a red arm) and the stick pictures were not replaced: it is not known where the stick pictures are, nor which glyph is up, down, left and right.
 - Prompts the game draws some other way than from these three textures stay the console's.
+
+## Keyboard driving
+
+On the keyboard, the Tumbler accelerates with the move forward key (W unless rebound) and brakes or reverses with the move back key (S), as well as with the triggers' keys. On foot nothing changes.
+
+### How the Tumbler reads the controller
+
+Read in code. The Tumbler's driving code (`XItemHandler_Batmobile::DoDriving` in the GameCube names, at `0x8011F154` there) asks the player's controller (`[esi+0x3B8]`, through its table) for five buttons each frame and keeps them in bytes; on the Xbox the stretch is `0x1682C2` to `0x16837B`:
+
+| Xbox | Button mask | Kept at | What it is |
+|---|---|---|---|
+| `0x1682D3` | `0x400000` | `[esi+0x490]` | Accelerate |
+| `0x1682FD` | `0x100000` | `[esi+0x491]` | Brake and reverse |
+| `0x168327`, `0x168351`, `0x16837B` | `0x2000`, `0x8000`, `0x4000` | `[esi+0x492]` to `[esi+0x494]` | Others |
+
+The sense of the first two comes from the code right after: when the race manager (`[0x3F4D84]+0x54`) is in state 3 or 5, the game drives by itself and stops the car by setting `0x491` while it moves forward (`0x155D20`) and `0x490` while it reverses, as the GameCube does with `+0x4C0` and `+0x4C1`.
+
+A button is not enough: with `0x490` down, `0x1684F7` reads how far the accelerator is pressed, a float in the controller's state (`+0xBC` of the port's 64 bytes), clamps it to 0..1 and keeps it at `[physics+0x18C]` (`physics` is `[esi+0x4F4]`). The brake does the same from `+0xB4` into `[physics+0x190]` at `0x168588`. Steering is the left stick (`0x16844C`, `GetLeftAnalogXY` in the GameCube names): x, past a dead zone, into `[physics+0x184]`, and y into `[physics+0x188]`.
+
+### What the port does
+
+`src/game/drive_keys.cpp` has four hooks, all in that stretch: before `0x1682D3` and `0x1682FD` the button's answer in `al` becomes 1, and before `0x168500` and `0x168591` the amount in `xmm0` becomes 1.0, each while its key is a pedal. A pedal (`KeyboardPedals` in `src/common/keyboard_pad.cpp`, tested in `keyboard_pad_test`) is the key held while the game gets the left stick that way, after the options screen's gate (`NoteWindowPedals`, on port 0): a key held over the options screen waits for its release like the stick, and forward and back together press neither. The controller's own triggers and the trigger keys reach the game as before; only the keyboard's move keys are added. The driving code only runs in the Tumbler, so the hero on foot gets nothing new.
+
+`BB_DEV_DRIVE=1`, off by default, logs the pedals and the accelerator amount every 30 frames of driving.
+
+### Measured
+
+From the save that starts at "Saving Rachel (1)" (the Tumbler chase), at 30, the player's place sampled with `tools/hero_walk.py`, which follows the car while driving:
+
+| Build | Keys | Speed (units/s, 4 s windows) | Speedometer |
+|---|---|---|---|
+| Before (without these hooks) | W only, 88 to 128 s | 2.5, steady | 5 MPH at 105 and 127 s |
+| Before | Left Ctrl, from 130 s | 12 to 38 | 94 MPH at 138 s |
+| After | W only, 88 to 128 s | 20 to 45 until the car hits a wall at 110 s | 89 MPH at 105 s |
+| After | S only, 130 to 138 s | 5 to 11, backwards | |
+
+With the hooks the probe logged `accelerate 1 amount 1.00` throughout the W stretch and `brake 1` through the S one. On foot, in the chapter 2 corridor with W held from 150 to 162 s, the hero walked at 5.33 to 5.57 units/s before and 5.35 to 5.74 after in the same seconds, and the probe logged nothing, so the driving code never ran.
+
+Not verified: rebinding the move keys, holding a trigger key and a move key in opposite senses, and the other driving levels (not run).
 
 ## Saves, settings and logs
 

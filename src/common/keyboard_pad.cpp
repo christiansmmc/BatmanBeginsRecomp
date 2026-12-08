@@ -42,6 +42,7 @@ void ApplyAxis(const KeyState& keys, Action negative, Action positive, int16_t& 
 }
 
 std::atomic<uint32_t> g_window_keys{0};
+std::atomic<uint32_t> g_window_pedals{0};  // bit 0 accelerate, bit 1 brake
 std::atomic<uint32_t> g_window_map[kActionCount];
 const bool g_window_map_set = [] {
     for (uint32_t i = 0; i < kActionCount; i++) g_window_map[i].store(kDefaultKeyMap.virtual_key[i], std::memory_order_relaxed);
@@ -141,4 +142,19 @@ void KeyboardWindowMessage(uint32_t message, uintptr_t wp, intptr_t lp) {
 
 void ApplyWindowKeyboard(int port, input::Pad& pad) {
     if (port == 0) ApplyKeyboard(KeyState{g_window_keys.load(std::memory_order_relaxed)}, pad);
+}
+
+Pedals KeyboardPedals(const KeyState& keys, int16_t game_ly) {
+    return {.accelerate = keys.Has(Action::MoveForward) && game_ly > 0, .brake = keys.Has(Action::MoveBack) && game_ly < 0};
+}
+
+void NoteWindowPedals(int port, const input::Pad& pad) {
+    if (port != 0) return;
+    const Pedals pedals = KeyboardPedals(KeyState{g_window_keys.load(std::memory_order_relaxed)}, pad.ly);
+    g_window_pedals.store(uint32_t(pedals.accelerate) | uint32_t(pedals.brake) << 1, std::memory_order_relaxed);
+}
+
+Pedals WindowPedals() {
+    const uint32_t bits = g_window_pedals.load(std::memory_order_relaxed);
+    return {.accelerate = (bits & 1) != 0, .brake = (bits & 2) != 0};
 }
