@@ -30,11 +30,12 @@ std::atomic<bool> g_invert_x{false};
 std::atomic<bool> g_invert_y{false};
 
 std::atomic<bool> g_capturing{false};
-std::atomic<bool> g_wanted{false};  // what Sync last saw, so it posts only a change
+std::atomic<int> g_wanted{0};  // what Sync last saw (bit 0 the mouse wanted, bit 1 a pause), so it posts only a change
 std::atomic<int32_t> g_dx{0}, g_dy{0};
 std::atomic<int64_t> g_last_take{0};  // steady clock ticks of the last TakeMotion, 0 before the first
 
 bool g_cursor_hidden = false;  // window thread only
+POINT g_rest{};                // window thread only: where the cursor was when the game gave it back
 bool g_activation_click = false;  // window thread only: the next button press is the click that brings the window forward
 
 int64_t Now() { return std::chrono::steady_clock::now().time_since_epoch().count(); }
@@ -74,23 +75,27 @@ void CentreCursor(HWND hwnd) {
     SetCursorPos(middle.x, middle.y);
 }
 
+void HideCursor(bool hide) {
+    if (hide == g_cursor_hidden) return;
+    ShowCursor(hide ? FALSE : TRUE);
+    g_cursor_hidden = hide;
+}
+
 // The game has the mouse when it is switched on, the window is in front, no screen of the port's is over the game and the
 // camera is reading the stick: menus, cutscenes and pauses leave the cursor free, so the window can still be moved or closed.
+// Freed by the camera alone (a cutscene, a finisher), the cursor stays hidden until the mouse moves: someone playing on a
+// controller would otherwise see it in the middle of the picture. A pause, the window left or mouse look off show it at once.
 // `inactive` is the window saying it is being left, when the foreground has not changed yet. Window thread.
 void Apply(HWND hwnd, bool inactive) {
-    const bool want = g_enabled.load() && !inactive && !app::PauseAsked() && CameraAsking() && GetForegroundWindow() == hwnd &&
-                      !IsIconic(hwnd);
+    const bool enabled = g_enabled.load();
+    const bool paused = app::PauseAsked();
+    const bool front = !inactive && GetForegroundWindow() == hwnd && !IsIconic(hwnd);
+    const bool want = enabled && front && !paused && CameraAsking();
     if (want == g_capturing.load()) {
         if (want) ClipToWindow(hwnd);  // the window may have moved or changed size
-        return;
-    }
-    if (want) {
+    } else if (want) {
         ClipToWindow(hwnd);
         CentreCursor(hwnd);
-        if (!g_cursor_hidden) {
-            ShowCursor(FALSE);
-            g_cursor_hidden = true;
-        }
         g_dx.store(0);
         g_dy.store(0);
         g_capturing.store(true);
@@ -98,13 +103,24 @@ void Apply(HWND hwnd, bool inactive) {
     } else {
         g_capturing.store(false);
         ClipCursor(nullptr);
-        if (g_cursor_hidden) {
-            ShowCursor(TRUE);
-            g_cursor_hidden = false;
-        }
+        if (!GetCursorPos(&g_rest)) g_rest = POINT{-1, -1};
         ReleaseButtons();
         LOGI("mouse: the mouse is given back");
     }
+    if (want) {
+        HideCursor(true);
+    } else if (!enabled || !front || paused) {
+        HideCursor(false);
+    }
+}
+
+// a mouse message while the cursor is free and hidden: shown once it is somewhere else than where the game left it (Windows
+// also sends a move when nothing moved, after a window change or a ShowCursor). Window thread.
+void ShowOnMove() {
+    if (!g_cursor_hidden || g_capturing.load()) return;
+    POINT now;
+    if (GetCursorPos(&now) && now.x == g_rest.x && now.y == g_rest.y) return;
+    HideCursor(false);
 }
 
 void Accumulate(LPARAM lp) {
@@ -171,6 +187,10 @@ void OnWindowMessage(void* window, uint32_t message, uintptr_t wp, intptr_t lp) 
         case WM_MOVE:
             if (g_capturing.load()) ClipToWindow(hwnd);
             break;
+        case WM_MOUSEMOVE:
+        case WM_NCMOUSEMOVE:
+            ShowOnMove();
+            break;
         default:
             break;
     }
@@ -179,8 +199,10 @@ void OnWindowMessage(void* window, uint32_t message, uintptr_t wp, intptr_t lp) 
 void Sync() {
     HWND hwnd = static_cast<HWND>(app::Window());
     if (!hwnd) return;
-    const bool want = g_enabled.load() && !app::PauseAsked() && CameraAsking();
-    if (g_wanted.exchange(want) != want) PostMessageW(hwnd, kSync, 0, 0);
+    // a pause changes things on its own too: opened in a cutscene, it shows a cursor the cutscene had kept hidden
+    const bool paused = app::PauseAsked();
+    const int state = (g_enabled.load() && !paused && CameraAsking() ? 1 : 0) | (paused ? 2 : 0);
+    if (g_wanted.exchange(state) != state) PostMessageW(hwnd, kSync, 0, 0);
 }
 
 bool Capturing() { return g_capturing.load(); }
